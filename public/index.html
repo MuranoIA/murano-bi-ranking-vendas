@@ -441,6 +441,7 @@
       Vendas emitidas hoje (menos devoluções) · somente operação de <span id="nomeFilial">Belém</span> · atualização automática a cada 60s
     </div>
     <div class="etiqueta-criterio" id="etiquetaCriterio" hidden></div>
+    <div class="etiqueta-criterio" id="etiquetaContingencia" hidden></div>
   </footer>
 </section>
 
@@ -696,7 +697,13 @@
   // ?filiais=3 (ou 1,2): o painel aberto pela tela de controle mostra só a filial de quem abriu
   // (configuração do Ranking no admin do hub). Sem ele, vale o padrão das TVs.
   var filiaisSel = ((new URLSearchParams(location.search)).get('filiais') || '').replace(/[^0-9,]/g, '');
-  function comFiliais(u) { return filiaisSel ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'filiais=' + filiaisSel : u; }
+  // ?fonte=faives: a TV de teste da contingência pela Faives (chave "só para mim" na área Dev do Pulse, §225).
+  var fonteSel = ((new URLSearchParams(location.search)).get('fonte') || '').replace(/[^a-z]/g, '');
+  function comFiliais(u) {
+    if (filiaisSel) u += (u.indexOf('?') < 0 ? '?' : '&') + 'filiais=' + filiaisSel;
+    if (fonteSel) u += (u.indexOf('?') < 0 ? '?' : '&') + 'fonte=' + fonteSel;
+    return u;
+  }
   var desfileMode = (new URLSearchParams(location.search)).get('desfile'); // ?desfile=1 = desfile único
   var brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   var pctF = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
@@ -752,6 +759,11 @@
     var rot = d.criterioInfo && d.criterioInfo.rotulo;
     etq.textContent = rot || '';
     etq.hidden = !rot;
+    // contingência pela Faives (§225 do Pulse): aviso discreto só quando a edge function usou a Faives
+    var etc = document.getElementById('etiquetaContingencia');
+    var av = d.contingencia && d.contingencia.aviso;
+    etc.textContent = av || '';
+    etc.hidden = !av;
     fitHero();
 
     var brlInt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
