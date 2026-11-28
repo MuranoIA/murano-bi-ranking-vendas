@@ -453,10 +453,15 @@
 
 <script>
 (function () {
-  var API = 'https://api-apps.muranoprofessional.com.br/functions/v1/bi-ranking-vendas';
-  // ?fonte=faives (TV de teste da contingência pela Faives, §225 do Pulse): a mesma conta, servida por este app
-  // (app/api/painel), que tem a contingência. Sem o parâmetro, a edge function de sempre.
-  if ((new URLSearchParams(location.search)).get('fonte') === 'faives') API = '/api/painel';
+  // CONTINGÊNCIA PELA FAIVES (§225 do Pulse, 28/11/2026): a conta do Ranking é pedida a este app (app/api/painel,
+  // cópia da edge function com a contingência). Com a chave `ranking_faives` desligada o resultado é o mesmo da edge
+  // function; se este app falhar, o painel pede à edge function de sempre (EDGE) e segue sem a contingência.
+  var EDGE = 'https://api-apps.muranoprofessional.com.br/functions/v1/bi-ranking-vendas';
+  var API = '/api/painel';
+  function buscar(u, op) {
+    return fetch(u, op).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r; })
+      .catch(function () { return fetch(u.indexOf(API) === 0 ? EDGE + u.slice(API.length) : u, op); });
+  }
 
   // --- Música da tela de parabéns (configurada no CRM) ---------------------
   // O admin sobe um MP3/MP4 em: CRM → menu Ranking → 🎵 Música dos parabéns.
@@ -1126,7 +1131,7 @@
   function rodarDesfile() {
     desfilando = true;
     var vez = ++desfileVez;
-    fetch(comFiliais(API + '?vendas=1'), { cache: 'no-store' })
+    buscar(comFiliais(API + '?vendas=1'), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (d) {
         if (vez !== desfileVez) return;
@@ -1168,7 +1173,7 @@
   // cada painel confere a cada ~6s e, quando o id muda, dispara o desfile ao vivo.
   function pollComando() {
     if (diaSel) return; // só no dia de hoje
-    fetch(comFiliais(API + '?comando=1'), { cache: 'no-store' }) // comandos e música da filial deste painel
+    buscar(comFiliais(API + '?comando=1'), { cache: 'no-store' }) // comandos e música da filial deste painel
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         if (!d) return;
@@ -1206,7 +1211,7 @@
 
   function load() {
     var u = comFiliais(API + (diaSel ? ('?dia=' + encodeURIComponent(diaSel)) : ''));
-    fetch(u, { cache: 'no-store' })
+    buscar(u, { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(render)
       .catch(function () {
