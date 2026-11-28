@@ -454,6 +454,9 @@
 <script>
 (function () {
   var API = 'https://api-apps.muranoprofessional.com.br/functions/v1/bi-ranking-vendas';
+  // ?fonte=faives (TV de teste da contingência pela Faives, §225 do Pulse): a mesma conta, servida por este app
+  // (app/api/painel), que tem a contingência. Sem o parâmetro, a edge function de sempre.
+  if ((new URLSearchParams(location.search)).get('fonte') === 'faives') API = '/api/painel';
 
   // --- Música da tela de parabéns (configurada no CRM) ---------------------
   // O admin sobe um MP3/MP4 em: CRM → menu Ranking → 🎵 Música dos parabéns.
