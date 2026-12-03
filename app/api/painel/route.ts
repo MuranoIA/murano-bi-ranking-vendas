@@ -17,6 +17,7 @@
 // bi_cancelados_dia e remocao de "reemissao fantasma" — o v2 ja traz o cancelamento (posicao C) e o
 // sync apaga as versoes antigas do pedido.
 import { createClient } from "@supabase/supabase-js";
+import { vendasPeriodo } from "@/lib/vendasPeriodo";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -58,7 +59,7 @@ function grupoDe(filiais: number[]): string | null {
   for (const [g, fs] of Object.entries(GRUPOS)) if (filiais.length && filiais.every((f) => fs.includes(f))) return g;
   return null;
 }
-const BASES = ["meta_dia", "parabens_musica", "ranking_criterio", "desfile_comando", "parabens_comando", "metabatida_comando", "ranking_ocultos", "desfile_parar"];
+const BASES = ["meta_dia", "parabens_musica", "ranking_criterio", "desfile_comando", "parabens_comando", "metabatida_comando", "ranking_ocultos", "desfile_parar", "meta_mes", "meta_mes_vendedores"];
 const TODAS_CHAVES = ["ranking_filiais", ...BASES, ...BASES.flatMap((b) => Object.keys(GRUPOS).map((g) => b + ":" + g))];
 function daFilial(m: Map<string, any>, base: string, g: string | null, herda = true): any {
   if (g && m.has(base + ":" + g)) return m.get(base + ":" + g);
@@ -302,6 +303,34 @@ export async function GET(req: Request) {
       };
     }).sort((a, b) => b.liquido - a.liquido);
 
+    // META DO MÊS (03/12/2026): meta_mes:<grupo> (R$, vale até mudar) e o vendido no mês até hoje =
+    // dias fechados (dia 1 até ontem, lib/vendasPeriodo.ts, mesma conta) + o dia de hoje calculado acima.
+    // Metas individuais do mês em meta_mes_vendedores:<grupo> ({slug: R$}); no ranking vira só a %.
+    // Só ao vivo; se a conta do mês falhar o painel segue sem o quadro.
+    let mes: any = null;
+    const metaMes = Number(daFilial(cfgMap, "meta_mes", grupo) ?? 0) || 0;
+    let metasMesVend: Record<string, number> = {};
+    try { const o = JSON.parse(daFilial(cfgMap, "meta_mes_vendedores", grupo) ?? "{}"); if (o && typeof o === "object" && !Array.isArray(o)) metasMesVend = o; } catch (_e) { /* invalido = sem metas */ }
+    const temMetaVend = Object.values(metasMesVend).some((v) => Number(v) > 0);
+    if (aoVivo && !querVendas && !criterioUrl && (metaMes > 0 || temMetaVend)) {
+      try {
+        const de = dia.slice(0, 8) + "01";
+        const fechados = await vendasPeriodo(sb, hdr, { de, ate: dia, filiais, crit: { tvs, data: crit.data, soFaturados: crit.soFaturados, devolucoes: crit.devolucoes }, contingencia: !!contingencia });
+        const hojeNome = new Map<string, number>();
+        for (const [k, v] of porVendedor) hojeNome.set(k, v.bruto);
+        for (const [k, v] of devPorNome) hojeNome.set(k, (hojeNome.get(k) ?? 0) - v);
+        const liquidoHoje = pedidos.reduce((s, p) => s + Number(p.vlr_atendido ?? 0), 0) - devTotal;
+        mes = { meta: metaMes, de, ate: dia, liquido: r2(fechados.liquido + liquidoHoje) };
+        for (const e of ranking as any[]) {
+          const m = Number(metasMesVend[slugDe(e.nome)]) || 0;
+          if (!m) continue;
+          const k = chaveNome(e.nome);
+          const liq = r2((fechados.porNome[k] ?? 0) + (hojeNome.get(k) ?? 0));
+          e.metaMes = m; e.mesLiquido = liq; e.mesPct = Math.floor((liq / m) * 100);
+        }
+      } catch (_e) { mes = null; }
+    }
+
     if (querVendas) {
       const agg = new Map<string, any>(ranking.map((e: any, i: number) => [chaveNome(e.nome), { total: e.liquido, pedidos: e.pedidos, posicao: i + 1 }]));
       const vendas = pedidos.filter((p) => !ocultos.has(chaveNome(p.nome_usuario))).sort((a, b) => a.pedido - b.pedido).map((p) => {
@@ -314,7 +343,7 @@ export async function GET(req: Request) {
     const bruto = r2(pedidos.reduce((s, p) => s + Number(p.vlr_atendido ?? 0), 0));
     const clientesTotal = new Set(pedidos.filter((p) => p.codcli != null).map((p) => p.codcli)).size;
     const payload: any = {
-      geradoEm: new Date().toISOString(), dia, aoVivo, meta, musica, diasDisponiveis, filiais, grupo,
+      geradoEm: new Date().toISOString(), dia, aoVivo, meta, mes, musica, diasDisponiveis, filiais, grupo,
       criterio: descreverCriterio(crit).texto + "; filiais " + filiais.join(", "),
       criterioInfo: descreverCriterio(crit),
       totais: { bruto, devolucoes: r2(devTotal), liquido: r2(bruto - devTotal), pedidos: new Set(pedidos.map((p) => p.pedido)).size, dev_pedidos: devPedidos, clientes: clientesTotal },

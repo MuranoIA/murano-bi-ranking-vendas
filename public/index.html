@@ -395,6 +395,29 @@
     .rowbody { padding: 1.6vh 4vw; }
     .hero .value { font-size: clamp(2.2rem, 11vw, 4.5rem); }
   }
+  /* META DO MÊS (03/12/2026): meta em cima, vendido no mês até hoje embaixo e a % ao lado */
+  .mes-card {
+    background: var(--card); border: 1px solid var(--card-border); border-radius: 14px;
+    padding: 1.6vh 1.2vw; display: flex; flex-direction: column; gap: 0.9vh;
+  }
+  .mes-card .lab { font-size: clamp(0.55rem, 1.35vh, 0.95rem); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--murano-muted); }
+  .mes-card .meta-v { font-size: clamp(1.2rem, 3.4vh, 2.5rem); font-weight: 800; color: var(--murano-white); letter-spacing: -0.01em; white-space: nowrap; }
+  .mes-card .linha { display: flex; align-items: flex-end; justify-content: space-between; gap: 1vw; }
+  .mes-card .vend-v { font-size: clamp(1rem, 2.7vh, 2rem); font-weight: 800; color: var(--murano-blush); white-space: nowrap; }
+  .mes-card .pct-v { font-size: clamp(1.3rem, 3.6vh, 2.7rem); font-weight: 900; color: var(--murano-orange); line-height: 1; text-align: right; white-space: nowrap; }
+  .mes-card .pct-l { font-size: clamp(0.5rem, 1.2vh, 0.85rem); color: var(--murano-muted); text-align: right; font-weight: 600; }
+  .mes-card .meta-bar { height: 0.9vh; }
+  .mes-card .rodape { font-size: clamp(0.55rem, 1.3vh, 0.9rem); color: var(--murano-muted); }
+  .mes-card.hit { border-color: rgba(221,66,34,0.9); background: linear-gradient(120deg, rgba(221,66,34,0.30), rgba(98,18,68,0.5)); }
+  .name .mes { color: #ffb59e; font-weight: 700; }
+  /* com o quadro do mês a coluna da esquerda aperta para o rodapé continuar na tela */
+  body.com-mes .left { gap: 1.3vh; }
+  body.com-mes .mes-card { padding: 1.2vh 1.1vw; gap: 0.6vh; }
+  body.com-mes .hero { padding: 1.6vh 1.6vw; }
+  body.com-mes .hero .value { font-size: clamp(1.8rem, min(7vh, 4.2vw), 6rem); }
+  body.com-mes .hero .sub { margin-top: 0.8vh; }
+  body.com-mes .stats { gap: 1vh 0.8vw; }
+  body.com-mes .stat { padding: 1.1vh 1.1vw; }
 </style>
 </head>
 <body>
@@ -418,6 +441,17 @@
     </div>
   </div>
   <p class="data"><strong id="dataDia">—</strong></p>
+
+  <div class="mes-card" id="mesCard" style="display:none">
+    <div class="lab" id="mesRotulo">Meta do mês</div>
+    <div class="meta-v" id="mesMeta">—</div>
+    <div class="linha">
+      <div><div class="lab" id="mesVendRotulo">Vendido até hoje</div><div class="vend-v" id="mesVendido">—</div></div>
+      <div><div class="pct-v" id="mesPct">—</div><div class="pct-l">da meta</div></div>
+    </div>
+    <div class="meta-bar"><div class="meta-fill" id="mesFill"></div></div>
+    <div class="rodape" id="mesFalta"></div>
+  </div>
 
   <div class="hero">
     <div class="label">Vendas do dia (líquido)</div>
@@ -788,6 +822,28 @@
     } else {
       metaCard.style.display = 'none'; // sem meta definida -> esconde o card
     }
+    // meta do mês: só ao vivo e com meta; d.mes vem de /api/painel (a edge function antiga não manda: o quadro some)
+    var mesCard = document.getElementById('mesCard');
+    var mes = d.mes || null;
+    if (aoVivo && mes && Number(mes.meta) > 0) {
+      var mMeta = Number(mes.meta), mLiq = Number(mes.liquido) || 0;
+      var pctMes = (mLiq / mMeta) * 100;
+      var nomeMes = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'America/Belem' }).format(new Date(mes.ate + 'T12:00:00-03:00'));
+      var ddmm = function (s) { return s.slice(8, 10) + '/' + s.slice(5, 7); };
+      mesCard.style.display = '';
+      setText('mesRotulo', 'Meta do mês · ' + nomeMes);
+      setText('mesMeta', brlInt.format(mMeta));
+      setText('mesVendRotulo', 'Vendido até hoje (' + mes.de.slice(8, 10) + ' a ' + ddmm(mes.ate) + ')');
+      setText('mesVendido', brlInt.format(mLiq));
+      setText('mesPct', pctF.format(pctMes) + '%');
+      document.getElementById('mesFill').style.width = Math.max(0, Math.min(100, pctMes)).toFixed(1) + '%';
+      setText('mesFalta', mLiq >= mMeta ? 'Meta do mês batida!' : 'Faltam ' + brlInt.format(mMeta - mLiq));
+      mesCard.classList.toggle('hit', pctMes >= 100);
+      document.body.classList.add('com-mes');
+    } else {
+      mesCard.style.display = 'none';
+      document.body.classList.remove('com-mes');
+    }
     setText('heroSub', 'Bruto ' + brl.format(t.bruto) + ' · Devoluções ' + brl.format(t.devolucoes)
       + ' (' + t.dev_pedidos + (t.dev_pedidos == 1 ? ' pedido' : ' pedidos') + ')');
     setText('stPedidos', String(t.pedidos));
@@ -824,7 +880,8 @@
         + avatarHTML(v.nome, i + 1, v.foto)
         + '<div class="rowbody">'
         + '<div class="name">' + esc(titleCase(v.nome).split(' ')[0])
-        + ' <span class="meta">· ' + v.pedidos + ' ped · ' + pctF.format(share) + '%</span></div>'
+        + ' <span class="meta">· ' + v.pedidos + ' ped · ' + pctF.format(share) + '%'
+        + (aoVivo && v.mesPct != null ? ' · <span class="mes">mês ' + v.mesPct + '%</span>' : '') + '</span></div>'
         + '<div class="valor">' + brl.format(v.liquido) + '</div>'
         + '<div class="bar"><div class="bar-fill" data-w="' + barW.toFixed(1) + '"></div></div>'
         + '</div>'
