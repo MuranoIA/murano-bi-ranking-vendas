@@ -1,4 +1,4 @@
-import { quemConfigura, sb } from "@/lib/config";
+import { quemConfigura, sb, lerDaFilial, gravarDaFilial } from "@/lib/config";
 import { consultoresCadastrados, slugDe, slugsDoGrupo, vendedoresDoGrupo } from "@/lib/vendedores";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +7,14 @@ export const dynamic = "force-dynamic";
 // GET: os vendedores da filial (quem vendeu nela nos últimos dias e os consultores cadastrados nela,
 //      lib/vendedores.ts) e a meta de cada.
 //      É também a lista de consultores da aba "Minha foto".
-// POST { metas:[{slug,nome,meta}] }: grava só vendedores da filial. Admin ou supervisor.
+// POST { metas:[{slug,nome,meta,metaMes}] }: grava só vendedores da filial. Admin ou supervisor.
+// META DO MÊS (03/12/2026): `metaMes` fica em bi_config.meta_mes_vendedores:<grupo> ({slug: R$}),
+// uma chave por filial; no painel vira a % do mês ao lado do nome.
+async function metasMes(g: Parameters<typeof lerDaFilial>[1]): Promise<Record<string, number>> {
+  const { valor, herdado } = await lerDaFilial("meta_mes_vendedores", g);
+  if (herdado || !valor) return {};
+  try { const o = JSON.parse(valor); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch { return {}; }
+}
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 const primeiroNome = (nome: any) => cap((String(nome ?? "").trim().split(/\s+/)[0] || "").toLowerCase());
 
@@ -18,8 +25,11 @@ export async function GET(req: Request) {
   try { nomes = [...(await vendedoresDoGrupo(q.grupo)), ...(await consultoresCadastrados(q.grupo))]; }
   catch (e: any) { return Response.json({ error: "Não foi possível ler os vendedores da filial: " + (e?.message ?? e) }, { status: 502 }); }
 
-  const roster = new Map<string, { slug: string; nome: string; meta: number }>();
-  for (const n of nomes) { const s = slugDe(n); if (s && !roster.has(s)) roster.set(s, { slug: s, nome: primeiroNome(n), meta: 0 }); }
+  const roster = new Map<string, { slug: string; nome: string; meta: number; metaMes: number }>();
+  for (const n of nomes) { const s = slugDe(n); if (s && !roster.has(s)) roster.set(s, { slug: s, nome: primeiroNome(n), meta: 0, metaMes: 0 }); }
+  let doMes: Record<string, number>;
+  try { doMes = await metasMes(q.grupo); } catch (e: any) { return Response.json({ error: "Não foi possível ler as metas do mês: " + (e?.message ?? e) }, { status: 500 }); }
+  for (const [s, v] of Object.entries(doMes)) { const cur = roster.get(s); if (cur) cur.metaMes = Number(v) || 0; }
   const { data: metas } = await sb().from("bi_meta_vendedor").select("slug,nome,meta").in("slug", [...roster.keys()]);
   for (const m of (metas ?? [])) { const cur = roster.get(m.slug); if (cur) { cur.meta = Number(m.meta) || 0; if (m.nome) cur.nome = m.nome; } }
 
@@ -47,6 +57,20 @@ export async function POST(req: Request) {
   if (rows.length) {
     const { error } = await sb().from("bi_meta_vendedor").upsert(rows, { onConflict: "slug" });
     if (error) return Response.json({ error: error.message }, { status: 500 });
+  }
+  // metas do mês: só as que vieram no corpo (Minha foto e telas antigas não mandam `metaMes`)
+  const comMes = metas.filter((m: any) => m && m.metaMes !== undefined);
+  if (comMes.length) {
+    let mapa: Record<string, number>;
+    try { mapa = await metasMes(q.grupo); } catch (e: any) { return Response.json({ error: "Não foi possível ler as metas do mês: " + (e?.message ?? e) }, { status: 500 }); }
+    for (const m of comMes) {
+      const s = slugDe(m.slug || m.nome);
+      if (!s) continue;
+      const v = Math.max(0, Math.round(Number(m.metaMes) || 0));
+      if (v) mapa[s] = v; else delete mapa[s];
+    }
+    const erro = await gravarDaFilial("meta_mes_vendedores", q.grupo, JSON.stringify(mapa));
+    if (erro) return Response.json({ error: erro }, { status: 500 });
   }
   return Response.json({ ok: true, count: rows.length });
 }
