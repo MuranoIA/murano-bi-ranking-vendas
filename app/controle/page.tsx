@@ -5,6 +5,8 @@ import { calcularAcesso, mesmoAcesso } from "@/lib/acessoRanking";
 import { entradaPeloHub } from "@/lib/hub";
 import { COOKIE_TEMA_CHAT, temaChatDe } from "@/lib/temaChat";
 import { Ranking } from "./Ranking";
+import { sb } from "@/lib/config";
+import { duplasSoParaEle } from "@/lib/duplas";
 
 export const dynamic = "force-dynamic";
 
@@ -26,5 +28,12 @@ export default async function PaginaControle() {
   const agora = await calcularAcesso(sessao.email);
   if (!agora.ok || !mesmoAcesso(sessao, agora.acesso)) redirect(entradaPeloHub("/controle"));
   const tema = temaChatDe(cookies().get(COOKIE_TEMA_CHAT)?.value);
-  return <Ranking admin={sessao.admin} porDia={podeVerDia(sessao)} superAdmin={ehSuperAdminSessao(sessao)} filiais={sessao.filiais} tema={tema} />;
+  // DUPLAS JUNTAS (demanda #13): com a chave ranking_duplas em "só para mim" no Pulse, o "Abrir o ranking"
+  // do dono abre o painel com ?duplas=1. Falha ao ler = como hoje.
+  let duplas = false;
+  try {
+    const { data } = await sb().from("crm_config").select("interruptores").eq("id", 1).maybeSingle();
+    duplas = duplasSoParaEle((data as any)?.interruptores?.ranking_duplas, sessao.email);
+  } catch { duplas = false; }
+  return <Ranking admin={sessao.admin} porDia={podeVerDia(sessao)} superAdmin={ehSuperAdminSessao(sessao)} filiais={sessao.filiais} tema={tema} duplas={duplas} />;
 }

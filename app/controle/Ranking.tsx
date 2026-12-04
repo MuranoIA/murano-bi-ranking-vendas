@@ -33,7 +33,7 @@ type Aba = "ao-vivo" | "por-dia" | "foto" | "consultores" | "filiais" | "criteri
 // servidor. Cada filial tem a sua configuração (lib/grupo.ts): o supervisor mexe só na dele; o
 // admin sem recorte escolhe no topo qual filial está configurando.
 // `superAdmin`: o único sem recorte de filial; ganha também a aba "Acessos" (quem vê o quê).
-export function Ranking({ admin, porDia, superAdmin, filiais, tema: temaInicial }: { admin: boolean; porDia: boolean; superAdmin: boolean; filiais: number[] | null; tema: TemaChat }) {
+export function Ranking({ admin, porDia, superAdmin, filiais, tema: temaInicial, duplas = false }: { admin: boolean; porDia: boolean; superAdmin: boolean; filiais: number[] | null; tema: TemaChat; duplas?: boolean }) {
   const [tema, setTema] = useState<TemaChat>(temaInicial);
   // a aba mora no `#`: recarregar ou mandar o link abre na mesma seção. Lida só
   // depois de montar — o servidor não vê o `#`.
@@ -136,7 +136,7 @@ export function Ranking({ admin, porDia, superAdmin, filiais, tema: temaInicial 
             andamento roda NESTA página, e desmontar a seção o perderia. */}
         <div id="secao-ao-vivo" role="tabpanel" aria-labelledby="aba-ao-vivo" hidden={aba !== "ao-vivo"} className="mt-4">
           {filiais === null || filiais.length > 0 ? (
-            <AoVivo porDia={config} filiais={grupo ? filiaisDoGrupo(grupo) : filiais} />
+            <AoVivo porDia={config} filiais={grupo ? filiaisDoGrupo(grupo) : filiais} duplas={duplas} />
           ) : null}
         </div>
         <div id="secao-foto" role="tabpanel" aria-labelledby="aba-foto" hidden={aba !== "foto"} className="mt-4">

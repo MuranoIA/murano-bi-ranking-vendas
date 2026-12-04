@@ -54,3 +54,21 @@ banco do CRM.
 npm install
 npm run dev   # http://localhost:3200 (painel) e /controle
 ```
+
+## Duplas juntas (demanda #13, 04/12/2026)
+
+As **duplas manuais do Pulse** (`dupla_manual`, "Montar as duplas", §244 do murano-crm) aparecem
+numa linha só no painel das TVs: as duas fotos lado a lado (com a parte de cada um em cima da
+foto), a soma do líquido das duas e a posição por essa soma. Quem não está em dupla continua igual.
+
+- **Interruptor:** `ranking_duplas` em Pulse › Admin (novo) › Dev › Interruptores
+  (`crm_config.interruptores`). Desligado: nada muda (as tabelas nem são lidas). "Só para mim": só o
+  painel aberto com `?duplas=1` (o "Abrir o ranking" do dono já leva). "Para todos": as TVs e todo
+  mundo; `?duplas=0` força o individual.
+- **Ponte dupla → ranking:** e-mail → carteira em `acesso` → RCA em `vw_carteira_rca`; no
+  faturamento o RCA do pedido é o `codusr`. Lógica pura em `lib/duplas.ts` (testes: `npm test`).
+- `/api/painel` manda `rankingDuplas` À PARTE; `ranking` por pessoa não muda. A comemoração
+  continua com quem vendeu (decisão do dono), com a posição da linha em que a pessoa aparece.
+  A meta do mês da dupla é a soma das metas individuais.
+- A edge function antiga (a volta do painel quando esta rota falha) não conhece as duplas: o
+  painel cai no individual. O ranking dentro do Chat V2 Desktop do Pulse (§138) segue individual.

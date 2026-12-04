@@ -18,6 +18,7 @@
 // sync apaga as versoes antigas do pedido.
 import { createClient } from "@supabase/supabase-js";
 import { vendasPeriodo } from "@/lib/vendasPeriodo";
+import { duplasLigadas, juntarDuplas, rcaMaisFrequente, type MembroDupla } from "@/lib/duplas";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -196,7 +197,7 @@ export async function GET(req: Request) {
 
     // vendas: tvs do criterio (padrao 1 e 14), do dia pela data do criterio (padrao emissao), filiais
     // escolhidas, sem cancelado (posicao nula fica, como no VendasPro); `soFaturados` deixa so "F - Faturado"
-    const cols = "id,pedido,vlr_atendido,nome_usuario,codcli,posicao,tipo,tv,codfilial,data_emissao";
+    const cols = "id,pedido,vlr_atendido,nome_usuario,codusr,codcli,posicao,tipo,tv,codfilial,data_emissao";
     const filtroDia = crit.data === "faturamento"
       ? "&datafat=eq." + dia
       : "&data_emissao=gte." + encodeURIComponent(ini) + "&data_emissao=lt." + encodeURIComponent(fim);
@@ -209,9 +210,11 @@ export async function GET(req: Request) {
     // ?fonte=faives. Desligado (ou ausente) = NADA muda: a tabela nem é lida. O WinThor sempre vence:
     // pedido que já está no faturamento não entra de novo.
     let contingencia: null | { capturadoEm: string | null; devolucoes: boolean } = null;
+    let interruptores: Record<string, unknown> = {};
     try {
       const { data: cc } = await sb.from("crm_config").select("interruptores").eq("id", 1).maybeSingle();
-      const pos = String((cc as any)?.interruptores?.ranking_faives ?? "desligado");
+      interruptores = ((cc as any)?.interruptores ?? {}) as Record<string, unknown>;
+      const pos = String(interruptores.ranking_faives ?? "desligado");
       const fonte = url.searchParams.get("fonte");
       if ((pos === "todos" && fonte !== "winthor") || (pos === "so_dev" && fonte === "faives")) contingencia = { capturadoEm: null, devolucoes: false };
     } catch (_e) { contingencia = null; }
@@ -224,7 +227,7 @@ export async function GET(req: Request) {
       for (const c of (cont ?? []) as any[]) {
         if (!contingencia.capturadoEm || String(c.capturado_em) > contingencia.capturadoEm) contingencia.capturadoEm = String(c.capturado_em);
         if (doWinthor.has(Number(c.numero)) || !c.nome_ranking) continue;
-        linhas.push({ id: Number(c.numero), pedido: Number(c.numero), vlr_atendido: Number(c.total ?? 0), nome_usuario: c.nome_ranking, codcli: c.codcli, posicao: posicao(String(c.status)), tipo: "VENDA", tv: c.tipo_venda, codfilial: c.codfilial, data_emissao: dia + "T12:00:00-03:00" });
+        linhas.push({ id: Number(c.numero), pedido: Number(c.numero), vlr_atendido: Number(c.total ?? 0), nome_usuario: c.nome_ranking, codusr: c.rca ?? null, codcli: c.codcli, posicao: posicao(String(c.status)), tipo: "VENDA", tv: c.tipo_venda, codfilial: c.codfilial, data_emissao: dia + "T12:00:00-03:00" });
       }
     }
     let pedidos = linhas.filter((p) => p.posicao !== CANCELADO && p.nome_usuario != null && String(p.nome_usuario).trim() !== "" && (!crit.soFaturados || p.posicao === FATURADO));
@@ -331,6 +334,38 @@ export async function GET(req: Request) {
       } catch (_e) { mes = null; }
     }
 
+    // DUPLAS JUNTAS (demanda #13, lib/duplas.ts): chave `ranking_duplas` em Admin (novo) › Dev › Interruptores
+    // do Pulse. "todos" = as TVs e todo mundo; "so_dev" = só o painel aberto com ?duplas=1. Desligado = a
+    // tabela nem é lida. O `ranking` por pessoa não muda; a lista com as duplas vai à parte.
+    let rankingDuplas: any[] | null = null;
+    if (!querVendas && duplasLigadas(interruptores.ranking_duplas, url.searchParams.get("duplas"))) {
+      try {
+        const [dm, ac, cr] = await Promise.all([
+          sb.from("dupla_manual").select("email_a,email_b").is("desfeita_em", null).order("criada_em"),
+          sb.from("acesso").select("email,carteira").eq("ativo", true),
+          sb.from("vw_carteira_rca").select("rca_num,slug"),
+        ]);
+        if (dm.error || ac.error || cr.error) throw new Error("duplas");
+        const carteirasDe = new Map<string, string[]>();
+        for (const a of (ac.data ?? []) as any[]) {
+          if (!a.email || !a.carteira) continue;
+          const e = String(a.email).toLowerCase();
+          carteirasDe.set(e, [...(carteirasDe.get(e) ?? []), String(a.carteira)]);
+        }
+        const rcasDaCarteira = new Map<string, number[]>();
+        for (const c of (cr.data ?? []) as any[]) if (c.rca_num != null) rcasDaCarteira.set(String(c.slug), [...(rcasDaCarteira.get(String(c.slug)) ?? []), Number(c.rca_num)]);
+        const membro = (email: string): MembroDupla => {
+          const e = email.toLowerCase();
+          const carteiras = carteirasDe.get(e) ?? ["u:" + e];
+          const nome = carteiras[0].startsWith("u:") ? e.split("@")[0] : carteiras[0];
+          return { rcas: carteiras.flatMap((c) => rcasDaCarteira.get(c) ?? []), nome, foto: fotoDe.get(nome) ?? null };
+        };
+        const pares = ((dm.data ?? []) as any[]).map((d) => [membro(String(d.email_a)), membro(String(d.email_b))] as [MembroDupla, MembroDupla]);
+        const rcaPorNome = rcaMaisFrequente(pedidos.map((p) => ({ chave: chaveNome(p.nome_usuario), rca: p.codusr })));
+        rankingDuplas = juntarDuplas(ranking as any[], pares, (nome) => rcaPorNome.get(chaveNome(nome)) ?? null);
+      } catch (_e) { rankingDuplas = null; /* sem as duplas, o painel segue individual */ }
+    }
+
     if (querVendas) {
       const agg = new Map<string, any>(ranking.map((e: any, i: number) => [chaveNome(e.nome), { total: e.liquido, pedidos: e.pedidos, posicao: i + 1 }]));
       const vendas = pedidos.filter((p) => !ocultos.has(chaveNome(p.nome_usuario))).sort((a, b) => a.pedido - b.pedido).map((p) => {
@@ -349,6 +384,7 @@ export async function GET(req: Request) {
       totais: { bruto, devolucoes: r2(devTotal), liquido: r2(bruto - devTotal), pedidos: new Set(pedidos.map((p) => p.pedido)).size, dev_pedidos: devPedidos, clientes: clientesTotal },
       ranking,
     };
+    if (rankingDuplas) payload.rankingDuplas = rankingDuplas;
     if (diaParam && !aoVivo && pedidos.length === 0 && devs.length === 0) payload.semDados = true;
     if (contingencia) {
       payload.contingencia = {

@@ -301,6 +301,30 @@
   .top1 .valor { color: #ffb59e; }
   .bar { grid-area: bar; height: 0.8vh; border-radius: 100px; background: rgba(154,128,152,0.18); overflow: hidden; }
   .bar-fill { height: 100%; border-radius: 100px; background: linear-gradient(90deg, var(--murano-orange), var(--murano-wine)); width: 0; transition: width 0.9s cubic-bezier(.22,.9,.35,1); }
+  /* DUPLAS JUNTAS (demanda #13, 04/12/2026): a linha da dupla tem as duas fotos coladas (recorte em pé,
+     para sobrar lugar para os nomes), o selo de posição só na primeira e a parte de cada um embaixo. */
+  .fotos-dupla { position: relative; display: flex; align-self: stretch; flex: none; min-width: 0; min-height: 0; }
+  .fotos-dupla .avatar { aspect-ratio: 3 / 4; }
+  .fotos-dupla .avatar + .avatar { border-left: 1px solid rgba(255,255,255,0.14); }
+  .fotos-dupla .avatar .ini { font-size: clamp(0.9rem, 2.9vh, 2.1rem); }
+  .row.dupla .rowbody { grid-template-areas: "name name" "det valor" "bar bar"; row-gap: 0.4vh; }
+  /* a parte de cada um, em cima da foto dele */
+  .fotos-dupla .parte {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+    padding: 0.3vh 0.2vw; text-align: center; white-space: nowrap;
+    font-weight: 700; font-size: clamp(0.55rem, 1.45vh, 1rem); color: #fff;
+    background: linear-gradient(to top, rgba(20,8,18,0.85), rgba(20,8,18,0));
+  }
+  .row.dupla .det {
+    grid-area: det; min-width: 0;
+    font-size: clamp(0.6rem, 1.55vh, 1.05rem); color: var(--murano-muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .row.dupla .det b { color: var(--murano-blush); font-weight: 600; }
+  .row.dupla .det .tag {
+    display: inline-block; margin-right: 0.4vw; padding: 0 0.6em; border-radius: 100px;
+    border: 1px solid rgba(221,66,34,0.5); color: #ffb59e; font-weight: 700; font-size: 0.9em;
+  }
   .empty {
     background: var(--card); border: 1px solid var(--card-border); border-radius: 14px;
     display: flex; align-items: center; justify-content: center;
@@ -731,7 +755,15 @@
     var url = fotoUrl || FOTOS[full] || FOTOS[first] || '';
     var img = url ? '<img class="foto" src="' + url + '" alt="" onerror="this.remove()">' : '';
     return '<div class="avatar"><span class="ini">' + esc(iniciais(nome)) + '</span>' + img
-      + '<span class="rank">' + pos + '</span></div>';
+      + (pos != null ? '<span class="rank">' + pos + '</span>' : '') + '</div>';
+  }
+  // a dupla: as duas fotos lado a lado, o selo de posição na primeira (a de quem vendeu mais hoje)
+  function avatarDuplaHTML(membros, pos){
+    var brlInt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+    return '<div class="fotos-dupla">' + membros.map(function (m, i) {
+      return avatarHTML(m.nome, i === 0 ? pos : null, m.foto)
+        .replace(/<\/div>$/, '<span class="parte">' + brlInt.format(Number(m.liquido) || 0) + '</span></div>');
+    }).join('') + '</div>';
   }
   var META_DIA = 0; // fallback; o valor real vem de d.meta (bi_config, definido pelo admin no CRM)
   // dia a exibir vem da URL (?dia=AAAA-MM-DD), controlado pelo CRM. Sem o param = hoje (ao vivo).
@@ -741,8 +773,12 @@
   var filiaisSel = ((new URLSearchParams(location.search)).get('filiais') || '').replace(/[^0-9,]/g, '');
   // ?fonte=faives: a TV de teste da contingência pela Faives (chave "só para mim" na área Dev do Pulse, §225).
   var fonteSel = ((new URLSearchParams(location.search)).get('fonte') || '').replace(/[^a-z]/g, '');
+  // ?duplas=1: as duplas juntas só neste painel (chave "só para mim" de ranking_duplas na área Dev do Pulse);
+  // ?duplas=0: individual mesmo com a chave em "para todos".
+  var duplasSel = ((new URLSearchParams(location.search)).get('duplas') || '').replace(/[^01]/g, '');
   function comFiliais(u) {
     if (filiaisSel) u += (u.indexOf('?') < 0 ? '?' : '&') + 'filiais=' + filiaisSel;
+    if (duplasSel) u += (u.indexOf('?') < 0 ? '?' : '&') + 'duplas=' + duplasSel;
     if (fonteSel) u += (u.indexOf('?') < 0 ? '?' : '&') + 'fonte=' + fonteSel;
     return u;
   }
@@ -852,7 +888,20 @@
     setText('stTicketPed', t.pedidos > 0 ? brl.format(t.liquido / t.pedidos) : '—');
 
     var list = d.ranking || [];
-    if (aoVivo && !desfilando) detectarVendas(list); // comemoração ao vivo (não durante o desfile)
+    // DUPLAS JUNTAS (demanda #13): com a chave ranking_duplas ligada no Pulse, /api/painel manda a lista
+    // com as duplas numa linha só (rankingDuplas). A comemoração continua por pessoa (d.ranking), com a
+    // posição da linha em que a pessoa aparece na tela.
+    var desenho = d.rankingDuplas || list;
+    var posDe = function (nome, j) {
+      if (!d.rankingDuplas) return j + 1;
+      for (var k = 0; k < desenho.length; k++) {
+        var e = desenho[k];
+        if (e.nome === nome) return k + 1;
+        if (e.membros) for (var m = 0; m < e.membros.length; m++) if (e.membros[m].nome === nome) return k + 1;
+      }
+      return j + 1;
+    };
+    if (aoVivo && !desfilando) detectarVendas(list, posDe); // comemoração ao vivo (não durante o desfile)
     var ol = document.getElementById('ranking');
 
     if (!list.length) {
@@ -863,26 +912,30 @@
     }
 
     var portrait = window.matchMedia('(orientation: portrait)').matches;
-    var cols = portrait ? 1 : (list.length <= 8 ? 1 : list.length <= 18 ? 2 : 3);
-    var rows = Math.ceil(list.length / cols);
+    var cols = portrait ? 1 : (desenho.length <= 8 ? 1 : desenho.length <= 18 ? 2 : 3);
+    var rows = Math.ceil(desenho.length / cols);
     ol.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)';
     ol.style.gridTemplateRows = portrait ? 'none' : 'repeat(' + rows + ', 1fr)';
 
     var lider = 0;
-    list.forEach(function (v) { if (v.liquido > lider) lider = v.liquido; });
+    desenho.forEach(function (v) { if (v.liquido > lider) lider = v.liquido; });
 
     var html = '';
-    list.forEach(function (v, i) {
+    desenho.forEach(function (v, i) {
       var share = t.liquido > 0 ? (v.liquido / t.liquido) * 100 : 0;
       var barW = lider > 0 ? (v.liquido / lider) * 100 : 0;
-      var cls = 'row' + (i === 0 ? ' top1' : i === 1 ? ' top2' : i === 2 ? ' top3' : '');
+      var dupla = !!(v.dupla && v.membros && v.membros.length);
+      var cls = 'row' + (i === 0 ? ' top1' : i === 1 ? ' top2' : i === 2 ? ' top3' : '') + (dupla ? ' dupla' : '');
+      var primeiro = function (n) { return titleCase(n).split(' ')[0]; };
+      var resumo = v.pedidos + ' ped · ' + pctF.format(share) + '%'
+        + (aoVivo && v.mesPct != null ? ' · <span class="mes">mês ' + v.mesPct + '%</span>' : '');
       html += '<li class="' + cls + '">'
-        + avatarHTML(v.nome, i + 1, v.foto)
+        + (dupla ? avatarDuplaHTML(v.membros, i + 1) : avatarHTML(v.nome, i + 1, v.foto))
         + '<div class="rowbody">'
-        + '<div class="name">' + esc(titleCase(v.nome).split(' ')[0])
-        + ' <span class="meta">· ' + v.pedidos + ' ped · ' + pctF.format(share) + '%'
-        + (aoVivo && v.mesPct != null ? ' · <span class="mes">mês ' + v.mesPct + '%</span>' : '') + '</span></div>'
+        + '<div class="name">' + esc(dupla ? v.membros.map(function (m) { return primeiro(m.nome); }).join(' e ') : primeiro(v.nome))
+        + (dupla ? '' : ' <span class="meta">· ' + resumo + '</span>') + '</div>'
         + '<div class="valor">' + brl.format(v.liquido) + '</div>'
+        + (dupla ? '<div class="det"><span class="tag">dupla</span>' + resumo + '</div>' : '')
         + '<div class="bar"><div class="bar-fill" data-w="' + barW.toFixed(1) + '"></div></div>'
         + '</div>'
         + '</li>';
@@ -912,7 +965,8 @@
   var CORES_CONF = ['#dd4222', '#ffb59e', '#621244', '#e4d4d3', '#ffd0a0', '#7b2d8b'];
   var FRASES_FESTA = ['Excelente trabalho', 'Que venda', 'Foco e atitude', 'Segue voando', 'Time Murano com tudo', 'Isso é talento', 'Mais uma no placar'];
 
-  function detectarVendas(list) {
+  function detectarVendas(list, posDe) {
+    posDe = posDe || function (nome, j) { return j + 1; };
     var atual = {};
     for (var i = 0; i < list.length; i++) { atual[list[i].nome] = { liquido: list[i].liquido, pedidos: list[i].pedidos }; }
     if (baseVendas !== null) {
@@ -922,7 +976,7 @@
         if (v.pedidos > prevPed) {
           enfileirarFesta({
             nome: v.nome, foto: v.foto, elogio: v.elogio,
-            posicao: j + 1, total: v.liquido, pedidos: v.pedidos,
+            posicao: posDe(v.nome, j), total: v.liquido, pedidos: v.pedidos,
             cliente: (v.ultima && v.ultima.cliente) || null,
             delta: Math.max(0, Math.round((v.liquido - prevLiq) * 100) / 100)
           });
@@ -931,7 +985,7 @@
         if (metaV > 0 && prevLiq < metaV && v.liquido >= metaV) {
           enfileirarFesta({
             nome: v.nome, foto: v.foto, elogio: v.elogio,
-            posicao: j + 1, total: v.liquido, pedidos: v.pedidos,
+            posicao: posDe(v.nome, j), total: v.liquido, pedidos: v.pedidos,
             metaBatida: true, meta: metaV
           });
         }
