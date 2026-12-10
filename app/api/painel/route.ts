@@ -362,8 +362,8 @@ export async function GET(req: Request) {
           return { rcas: carteiras.flatMap((c) => rcasDaCarteira.get(c) ?? []), nome, foto: fotoDe.get(nome) ?? null };
         };
         const pares: MembroDupla[][] = ((dm.data ?? []) as any[]).map((d) => [membro(String(d.email_a)), membro(String(d.email_b))]);
-        // TIME da vendedora de apoio (vender_por do Pulse, §246): a apoio + cada vendedor que ela apoia, numa
-        // linha só, com as fotos num quadrado. Falha ao ler vender_por = só as duplas, como antes.
+        // DUPLAS da vendedora de apoio (vender_por do Pulse, §246): uma dupla dela com cada vendedor que ela apoia
+        // (a parte dela, a da própria carteira, aparece em cada uma). Falha ao ler vender_por = só as duplas, como antes.
         if (!vp.error) {
           const slugDoRca = new Map<number, string>();
           for (const c of (cr.data ?? []) as any[]) if (c.rca_num != null && !slugDoRca.has(Number(c.rca_num))) slugDoRca.set(Number(c.rca_num), String(c.slug));
@@ -377,7 +377,9 @@ export async function GET(req: Request) {
             const deles = rcas.filter((r) => !apoio.rcas.includes(r));
             if (!deles.length) continue;
             const outros = deles.map((r): MembroDupla => { const nome = slugDoRca.get(r) ?? "RCA " + r; return { rcas: [r], nome, foto: fotoDe.get(nome) ?? null }; });
-            pares.push([apoio, ...outros]);
+            // decisão do dono (10/12/2026): o time não gostou do quadrado de 4; a apoio aparece numa dupla com
+            // cada vendedor que ela apoia (Kamilly e Francisco, Kamilly e Sérgio, Kamilly e Jacques).
+            for (const o of outros) pares.push([{ ...apoio, compartilhada: true }, o]);
           }
         }
         const rcaPorNome = rcaMaisFrequente(pedidos.map((p) => ({ chave: chaveNome(p.nome_usuario), rca: p.codusr })));

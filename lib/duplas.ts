@@ -44,7 +44,7 @@ export type EntradaRanking = {
 };
 
 /** Uma pessoa da dupla: os RCAs dela e, para quem não vendeu hoje, o nome e a foto pela carteira. */
-export type MembroDupla = { rcas: number[]; nome: string; foto: string | null };
+export type MembroDupla = { rcas: number[]; nome: string; foto: string | null; compartilhada?: boolean };
 
 export type Membro = { nome: string; liquido: number; pedidos: number; foto: string | null; vendeu: boolean };
 export type LinhaDupla = EntradaRanking & { dupla: true; time?: true; membros: Membro[] };
@@ -67,10 +67,13 @@ export function juntarDuplas(
   rcaDe: (nome: string) => number | null,
 ): (EntradaRanking | LinhaDupla)[] {
   const usados = new Set<EntradaRanking>();
+  // a vendedora de apoio entra em várias duplas (uma com cada vendedor que ela apoia): as linhas dela
+  // não ficam "usadas" na primeira, e ela só sai da lista individual se entrou em alguma dupla.
+  const emDupla = new Set<EntradaRanking>();
   const linhas: (EntradaRanking | LinhaDupla)[] = [];
   for (const par of duplas) {
     const grupos = par.map((m) => ranking.filter((e) => {
-      if (usados.has(e)) return false;
+      if (usados.has(e) && !m.compartilhada) return false;
       const r = rcaDe(e.nome);
       return r != null && m.rcas.includes(r);
     }));
@@ -80,7 +83,7 @@ export function juntarDuplas(
     const entradas: EntradaRanking[] = [];
     par.forEach((m, i) => {
       const es = grupos[i];
-      for (const e of es) usados.add(e);
+      for (const e of es) { emDupla.add(e); if (!m.compartilhada) usados.add(e); }
       entradas.push(...es);
       if (!es.length) membros.push({ nome: m.nome, liquido: 0, pedidos: 0, foto: m.foto, vendeu: false });
       else membros.push({
@@ -118,7 +121,7 @@ export function juntarDuplas(
     }
     linhas.push(linha);
   }
-  for (const e of ranking) if (!usados.has(e)) linhas.push(e);
+  for (const e of ranking) if (!usados.has(e) && !emDupla.has(e)) linhas.push(e);
   return linhas.sort((a, b) => b.liquido - a.liquido);
 }
 
