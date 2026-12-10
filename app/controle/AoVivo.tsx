@@ -7,11 +7,11 @@ import { BOTAO_CONTORNO, BOTAO_PRIMARIO, CAMPO, CARTAO, ROTULO } from "../../com
 
 // Abrir o painel das TVs. Reusa a MESMA aba pelo nome "ranking_murano": se já
 // estiver aberta, só se atualiza com a nova data — como o botão do funil fazia.
-function abrir(dia: string | undefined, filiais: number[] | null) {
-  window.open(rankingHref(dia, filiais), "ranking_murano");
+function abrir(dia: string | undefined, filiais: number[] | null, duplas = false) {
+  window.open(rankingHref(dia, filiais, duplas), "ranking_murano");
 }
 
-export function AoVivo({ porDia, filiais }: { porDia: boolean; filiais: number[] | null }) {
+export function AoVivo({ porDia, filiais, duplas = false }: { porDia: boolean; filiais: number[] | null; duplas?: boolean }) {
   const filial = filiais ? GRUPOS_FILIAL.filter((g) => g.filiais.every((f) => filiais.includes(f))).map((g) => g.rotulo).join(" e ") : null;
   const [dia, setDia] = useState("");
   return (
@@ -23,7 +23,7 @@ export function AoVivo({ porDia, filiais }: { porDia: boolean; filiais: number[]
             ? `O painel de vendas do dia de ${filial}. Abre em outra aba.`
             : "O painel de vendas do dia, o mesmo que passa nas TVs. Abre em outra aba."}
         </p>
-        <button onClick={() => abrir(undefined, filiais)} data-ripple className={BOTAO_PRIMARIO + " mt-4 w-full sm:w-auto"}>
+        <button onClick={() => abrir(undefined, filiais, duplas)} data-ripple className={BOTAO_PRIMARIO + " mt-4 w-full sm:w-auto"}>
           Abrir o ranking ↗
         </button>
       </section>
@@ -44,11 +44,11 @@ export function AoVivo({ porDia, filiais }: { porDia: boolean; filiais: number[]
             max={new Date().toISOString().slice(0, 10)}
             min="2026-07-25"
             onChange={(e) => setDia(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && dia && abrir(dia, filiais)}
+            onKeyDown={(e) => e.key === "Enter" && dia && abrir(dia, filiais, duplas)}
             className={CAMPO}
           />
           <button
-            onClick={() => dia && abrir(dia, filiais)}
+            onClick={() => dia && abrir(dia, filiais, duplas)}
             disabled={!dia}
             data-ripple
             className={BOTAO_CONTORNO + " mt-3 w-full sm:w-auto"}
