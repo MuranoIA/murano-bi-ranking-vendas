@@ -66,3 +66,15 @@ test("RCA de cada nome é o mais frequente", () => {
   assert.equal(m.get("A"), 2);
   assert.equal(m.has("B"), false);
 });
+
+test("time da vendedora de apoio: quatro pessoas numa linha, a apoio em primeiro", () => {
+  const R = { "KAMILLY": 51, "FRANCISCO": 2, "JACQUES": 22, "SERGIO": 60, "MONARA": 1 };
+  const r = [e("MONARA", 9000), e("FRANCISCO", 5000), e("KAMILLY", 1000), e("SERGIO", 3000)];
+  const time = [{ rcas: [51], nome: "kamilly", foto: null }, { rcas: [2], nome: "francisco", foto: null }, { rcas: [22], nome: "jacques", foto: "f-j" }, { rcas: [60], nome: "sergio", foto: null }];
+  const out = juntarDuplas(r, [time], (n) => R[n] ?? null);
+  assert.equal(out.length, 2);
+  assert.equal(out[0].time, true);
+  assert.equal(out[0].liquido, 9000);
+  assert.deepEqual(out[0].membros.map((m) => [m.nome, m.liquido]), [["KAMILLY", 1000], ["FRANCISCO", 5000], ["SERGIO", 3000], ["jacques", 0]]);
+  assert.equal(out[1].nome, "MONARA");
+});
