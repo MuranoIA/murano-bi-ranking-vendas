@@ -78,3 +78,13 @@ test("time da vendedora de apoio: quatro pessoas numa linha, a apoio em primeiro
   assert.deepEqual(out[0].membros.map((m) => [m.nome, m.liquido]), [["KAMILLY", 1000], ["FRANCISCO", 5000], ["SERGIO", 3000], ["jacques", 0]]);
   assert.equal(out[1].nome, "MONARA");
 });
+
+test("vendedora de apoio: uma dupla com cada vendedor, ela aparece em todas e some da lista individual", () => {
+  const R = { "KAMILLY": 51, "FRANCISCO": 2, "JACQUES": 22, "SERGIO": 60, "MONARA": 1 };
+  const r = [e("MONARA", 9000), e("FRANCISCO", 5000), e("KAMILLY", 1000), e("SERGIO", 3000)];
+  const k = { rcas: [51], nome: "kamilly", foto: null, compartilhada: true };
+  const v = (n, rca) => ({ rcas: [rca], nome: n, foto: null });
+  const out = juntarDuplas(r, [[k, v("francisco", 2)], [k, v("sergio", 60)], [k, v("jacques", 22)]], (n) => R[n] ?? null);
+  assert.deepEqual(out.map((l) => [l.nome, l.liquido]), [["MONARA", 9000], ["FRANCISCO e KAMILLY", 6000], ["SERGIO e KAMILLY", 4000], ["KAMILLY e jacques", 1000]]);
+  assert.ok(out.every((l) => !l.time));
+});
