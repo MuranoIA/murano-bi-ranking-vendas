@@ -47,7 +47,7 @@ export type EntradaRanking = {
 export type MembroDupla = { rcas: number[]; nome: string; foto: string | null };
 
 export type Membro = { nome: string; liquido: number; pedidos: number; foto: string | null; vendeu: boolean };
-export type LinhaDupla = EntradaRanking & { dupla: true; membros: Membro[] };
+export type LinhaDupla = EntradaRanking & { dupla: true; time?: true; membros: Membro[] };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -56,10 +56,14 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
  * se ao menos uma das duas vendeu (o ranking só tem linha de quem vendeu); a que não vendeu aparece
  * com R$ 0, para a dupla ficar sempre com as duas fotos. Uma pessoa nunca entra em duas linhas: se os
  * RCAs se repetirem entre duplas, vale a primeira.
+ *
+ * TIME (10/12/2026): um grupo com mais de duas pessoas é o time de uma vendedora de apoio (`vender_por` do
+ * Pulse, §246): a apoio (sempre a primeira do grupo, e fica em primeiro na linha) e cada vendedor que ela
+ * apoia. Mesma conta da dupla; a linha leva `time: true` e o painel desenha as fotos num quadrado.
  */
 export function juntarDuplas(
   ranking: EntradaRanking[],
-  duplas: [MembroDupla, MembroDupla][],
+  duplas: MembroDupla[][],
   rcaDe: (nome: string) => number | null,
 ): (EntradaRanking | LinhaDupla)[] {
   const usados = new Set<EntradaRanking>();
@@ -70,7 +74,8 @@ export function juntarDuplas(
       const r = rcaDe(e.nome);
       return r != null && m.rcas.includes(r);
     }));
-    if (grupos[0].length + grupos[1].length === 0) continue;
+    if (grupos.every((g) => g.length === 0)) continue;
+    const time = par.length > 2;
     const membros: Membro[] = [];
     const entradas: EntradaRanking[] = [];
     par.forEach((m, i) => {
@@ -86,11 +91,13 @@ export function juntarDuplas(
         vendeu: true,
       });
     });
-    membros.sort((a, b) => b.liquido - a.liquido);
+    if (time) membros.splice(1, membros.length - 1, ...membros.slice(1).sort((a, b) => b.liquido - a.liquido));
+    else membros.sort((a, b) => b.liquido - a.liquido);
     const soma = (k: "bruto" | "devolucoes" | "liquido" | "pedidos" | "clientes") => entradas.reduce((s, e) => s + (Number(e[k]) || 0), 0);
     const linha: LinhaDupla = {
-      nome: membros.map((m) => m.nome).join(" e "),
+      nome: time ? "Time " + membros[0].nome : membros.map((m) => m.nome).join(" e "),
       dupla: true,
+      ...(time ? { time: true as const } : {}),
       membros,
       bruto: r2(soma("bruto")),
       devolucoes: r2(soma("devolucoes")),

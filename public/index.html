@@ -325,6 +325,17 @@
     display: inline-block; margin-right: 0.4vw; padding: 0 0.6em; border-radius: 100px;
     border: 1px solid rgba(221,66,34,0.5); color: #ffb59e; font-weight: 700; font-size: 0.9em;
   }
+  /* TIME da vendedora de apoio (10/12/2026): as quatro fotos num quadrado 2x2, a apoio no canto de cima à
+     esquerda com o selo de posição; a parte de cada um vai na linha de baixo do texto. */
+  .fotos-time {
+    position: relative; align-self: stretch; flex: none; aspect-ratio: 1 / 1; min-width: 0; min-height: 0;
+    display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 1px;
+    background: rgba(255,255,255,0.14); border-right: 1px solid var(--card-border);
+  }
+  .fotos-time .avatar { aspect-ratio: auto; width: 100%; height: 100%; border-right: 0; }
+  .fotos-time .avatar .ini { font-size: clamp(0.55rem, 1.5vh, 1.1rem); }
+  .fotos-time .avatar .rank { min-width: clamp(1rem, 2.4vh, 1.7rem); height: clamp(1rem, 2.4vh, 1.7rem); font-size: clamp(0.55rem, 1.4vh, 0.95rem); border-bottom-right-radius: 8px; }
+  .row.dupla .det .tag.time { border-color: rgba(154,128,152,0.6); color: var(--murano-blush); }
   .empty {
     background: var(--card); border: 1px solid var(--card-border); border-radius: 14px;
     display: flex; align-items: center; justify-content: center;
@@ -765,6 +776,12 @@
         .replace(/<\/div>$/, '<span class="parte">' + brlInt.format(Number(m.liquido) || 0) + '</span></div>');
     }).join('') + '</div>';
   }
+  // o time da vendedora de apoio: as fotos num quadrado 2x2 (até 4 à mostra), o selo na da apoio
+  function avatarTimeHTML(membros, pos){
+    return '<div class="fotos-time">' + membros.slice(0, 4).map(function (m, i) {
+      return avatarHTML(m.nome, i === 0 ? pos : null, m.foto);
+    }).join('') + '</div>';
+  }
   var META_DIA = 0; // fallback; o valor real vem de d.meta (bi_config, definido pelo admin no CRM)
   // dia a exibir vem da URL (?dia=AAAA-MM-DD), controlado pelo CRM. Sem o param = hoje (ao vivo).
   var diaSel = (new URLSearchParams(location.search)).get('dia') || null;
@@ -920,6 +937,7 @@
     var lider = 0;
     desenho.forEach(function (v) { if (v.liquido > lider) lider = v.liquido; });
 
+    var brlParte = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
     var html = '';
     desenho.forEach(function (v, i) {
       var share = t.liquido > 0 ? (v.liquido / t.liquido) * 100 : 0;
@@ -929,13 +947,19 @@
       var primeiro = function (n) { return titleCase(n).split(' ')[0]; };
       var resumo = v.pedidos + ' ped · ' + pctF.format(share) + '%'
         + (aoVivo && v.mesPct != null ? ' · <span class="mes">mês ' + v.mesPct + '%</span>' : '');
+      var time = dupla && (v.time || v.membros.length > 2);
+      var nomes = dupla ? v.membros.map(function (m) { return primeiro(m.nome); }) : [];
+      var nomeLinha = !dupla ? primeiro(v.nome)
+        : time ? 'Time ' + nomes[0] + ': ' + nomes.slice(1).join(', ')
+        : nomes.join(' e ');
+      var partes = time ? ' · ' + v.membros.map(function (m) { return esc(primeiro(m.nome)) + ' <b>' + brlParte.format(Number(m.liquido) || 0) + '</b>'; }).join(' · ') : '';
       html += '<li class="' + cls + '">'
-        + (dupla ? avatarDuplaHTML(v.membros, i + 1) : avatarHTML(v.nome, i + 1, v.foto))
+        + (time ? avatarTimeHTML(v.membros, i + 1) : dupla ? avatarDuplaHTML(v.membros, i + 1) : avatarHTML(v.nome, i + 1, v.foto))
         + '<div class="rowbody">'
-        + '<div class="name">' + esc(dupla ? v.membros.map(function (m) { return primeiro(m.nome); }).join(' e ') : primeiro(v.nome))
+        + '<div class="name">' + esc(nomeLinha)
         + (dupla ? '' : ' <span class="meta">· ' + resumo + '</span>') + '</div>'
         + '<div class="valor">' + brl.format(v.liquido) + '</div>'
-        + (dupla ? '<div class="det"><span class="tag">dupla</span>' + resumo + '</div>' : '')
+        + (dupla ? '<div class="det"><span class="tag' + (time ? ' time' : '') + '">' + (time ? 'time' : 'dupla') + '</span>' + resumo + partes + '</div>' : '')
         + '<div class="bar"><div class="bar-fill" data-w="' + barW.toFixed(1) + '"></div></div>'
         + '</div>'
         + '</li>';

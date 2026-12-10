@@ -340,10 +340,11 @@ export async function GET(req: Request) {
     let rankingDuplas: any[] | null = null;
     if (!querVendas && duplasLigadas(interruptores.ranking_duplas, url.searchParams.get("duplas"))) {
       try {
-        const [dm, ac, cr] = await Promise.all([
+        const [dm, ac, cr, vp] = await Promise.all([
           sb.from("dupla_manual").select("email_a,email_b").is("desfeita_em", null).order("criada_em"),
           sb.from("acesso").select("email,carteira").eq("ativo", true),
           sb.from("vw_carteira_rca").select("rca_num,slug"),
+          sb.from("vender_por").select("email,rca_num").order("em"),
         ]);
         if (dm.error || ac.error || cr.error) throw new Error("duplas");
         const carteirasDe = new Map<string, string[]>();
@@ -360,7 +361,25 @@ export async function GET(req: Request) {
           const nome = carteiras[0].startsWith("u:") ? e.split("@")[0] : carteiras[0];
           return { rcas: carteiras.flatMap((c) => rcasDaCarteira.get(c) ?? []), nome, foto: fotoDe.get(nome) ?? null };
         };
-        const pares = ((dm.data ?? []) as any[]).map((d) => [membro(String(d.email_a)), membro(String(d.email_b))] as [MembroDupla, MembroDupla]);
+        const pares: MembroDupla[][] = ((dm.data ?? []) as any[]).map((d) => [membro(String(d.email_a)), membro(String(d.email_b))]);
+        // TIME da vendedora de apoio (vender_por do Pulse, §246): a apoio + cada vendedor que ela apoia, numa
+        // linha só, com as fotos num quadrado. Falha ao ler vender_por = só as duplas, como antes.
+        if (!vp.error) {
+          const slugDoRca = new Map<number, string>();
+          for (const c of (cr.data ?? []) as any[]) if (c.rca_num != null && !slugDoRca.has(Number(c.rca_num))) slugDoRca.set(Number(c.rca_num), String(c.slug));
+          const apoiados = new Map<string, number[]>();
+          for (const v of (vp.data ?? []) as any[]) {
+            const e = String(v.email ?? "").toLowerCase();
+            if (e) apoiados.set(e, [...(apoiados.get(e) ?? []), Number(v.rca_num)]);
+          }
+          for (const [email, rcas] of apoiados) {
+            const apoio = membro(email);
+            const deles = rcas.filter((r) => !apoio.rcas.includes(r));
+            if (!deles.length) continue;
+            const outros = deles.map((r): MembroDupla => { const nome = slugDoRca.get(r) ?? "RCA " + r; return { rcas: [r], nome, foto: fotoDe.get(nome) ?? null }; });
+            pares.push([apoio, ...outros]);
+          }
+        }
         const rcaPorNome = rcaMaisFrequente(pedidos.map((p) => ({ chave: chaveNome(p.nome_usuario), rca: p.codusr })));
         rankingDuplas = juntarDuplas(ranking as any[], pares, (nome) => rcaPorNome.get(chaveNome(nome)) ?? null);
       } catch (_e) { rankingDuplas = null; /* sem as duplas, o painel segue individual */ }
