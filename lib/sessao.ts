@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
+import { completarGrupos } from "./rankingFiliais";
 
 // ---------------------------------------------------------------------------
 // A SESSÃO DO RANKING (demanda #1 do VendasPro no Café Code, 14/10/2026).
@@ -86,7 +87,8 @@ export function lerSessao(): Sessao | null {
   try { chave = segredo(); } catch { return null; }
   const p = verificarAssinado(cookies().get(COOKIE_SESSAO)?.value, chave);
   if (!p || typeof p.email !== "string" || p.v !== VERSAO_SESSAO) return null;
-  const filiais = Array.isArray(p.filiais) ? p.filiais.map(Number).filter((n) => Number.isInteger(n)) : null;
+  // completarGrupos: sessão gravada com [3] (antes da filial 4) já vale para o Maranhão inteiro
+  const filiais = Array.isArray(p.filiais) ? completarGrupos(p.filiais.map(Number).filter((n) => Number.isInteger(n))) : null;
   return {
     email: p.email,
     admin: p.admin === true,

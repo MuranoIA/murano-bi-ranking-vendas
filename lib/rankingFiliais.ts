@@ -1,16 +1,24 @@
 // Filiais do ranking (demanda #111). Código = codfilial do ERP (tabela faturamento do v2).
-// Belém soma a Vênus (1) e a MADA (2), que são a mesma operação; a Exclusiva (3) é do Maranhão.
+// Belém soma a Vênus (1) e a MADA (2), que são a mesma operação. O Maranhão soma a Exclusiva/M K (3) e a
+// SE Cosméticos (4, filial nova de dez/2026): duas filiais no papel, uma operação só na tela e na gestão.
 export type GrupoFilial = { id: string; rotulo: string; filiais: number[] };
 
 export const GRUPOS_FILIAL: readonly GrupoFilial[] = [
   { id: "belem", rotulo: "Belém (Vênus + MADA)", filiais: [1, 2] },
-  { id: "maranhao", rotulo: "Maranhão (Exclusiva)", filiais: [3] },
+  { id: "maranhao", rotulo: "Maranhão", filiais: [3, 4] },
 ] as const;
 
 /** Padrão quando nada foi configurado: só Belém, como o painel sempre foi. */
 export const FILIAIS_PADRAO: number[] = [1, 2];
 
 const VALIDAS = GRUPOS_FILIAL.flatMap((g) => g.filiais);
+
+/** Completa os grupos: uma filial de um grupo traz o grupo inteiro (ex.: [3], gravado antes da filial 4, vira [3, 4]). */
+export function completarGrupos(filiais: number[]): number[] {
+  const f = new Set(filiais);
+  for (const g of GRUPOS_FILIAL) if (g.filiais.some((x) => f.has(x))) g.filiais.forEach((x) => f.add(x));
+  return [...f].sort((a, b) => a - b);
+}
 
 /** Aceita array ou texto JSON/CSV; devolve só filiais conhecidas, sem repetir e em ordem. Vazio -> null. */
 export function lerFiliais(v: unknown): number[] | null {
@@ -21,7 +29,7 @@ export function lerFiliais(v: unknown): number[] | null {
   // "3" e JSON valido (o numero 3), nao um array: sem isto uma filial so era ignorada
   if (typeof arr === "number") arr = [arr];
   if (!Array.isArray(arr)) return null;
-  const f = [...new Set(arr.map((x) => Number(x)).filter((x) => VALIDAS.includes(x)))].sort((a, b) => a - b);
+  const f = completarGrupos(arr.map((x) => Number(x)).filter((x) => VALIDAS.includes(x)));
   return f.length ? f : null;
 }
 
