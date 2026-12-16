@@ -11,13 +11,14 @@
 //   - dia = data_emissao (fuso -3); devolucao (tipo DEV) pela datafat, so de pedido que tem venda tv 1/14;
 //   - liquido = bruto - devolucao, por vendedor (nome_usuario em maiuscula, sem espacos nas pontas).
 // FILIAIS: quem aparece e configuravel. Ordem: ?filiais=1,2 > bi_config.ranking_filiais (padrao das TVs)
-// > [1,2] (Belem: Venus + MADA). Filial 3 = Exclusiva (Maranhao).
+// > [1,2] (Belem: Venus + MADA). Maranhao = filiais 3 (Exclusiva/M K) e 4 (SE Cosmeticos), sempre juntas.
 // Qualquer dia: ?dia=AAAA-MM-DD e calculado na hora (nao depende mais de snapshot).
 // Sai de proposito (para ficar igual ao VendasPro): lista de posicoes ativas, dedup por maior id,
 // bi_cancelados_dia e remocao de "reemissao fantasma" — o v2 ja traz o cancelamento (posicao C) e o
 // sync apaga as versoes antigas do pedido.
 import { createClient } from "@supabase/supabase-js";
 import { vendasPeriodo } from "@/lib/vendasPeriodo";
+import { GRUPOS_FILIAL, completarGrupos } from "@/lib/rankingFiliais";
 import { duplasLigadas, juntarDuplas, rcaMaisFrequente, type MembroDupla } from "@/lib/duplas";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +48,7 @@ function filiaisDe(v: unknown): number[] | null {
   // "3" e JSON valido (o numero 3), nao um array: sem isto ?filiais=3 caia no padrao (Belem)
   if (typeof arr === "number") arr = [arr];
   if (!Array.isArray(arr)) return null;
-  const f = [...new Set(arr.map((x) => Number(x)).filter((x) => Number.isInteger(x) && x > 0))].sort();
+  const f = completarGrupos(arr.map((x) => Number(x)).filter((x) => Number.isInteger(x) && x > 0));
   return f.length ? f : null;
 }
 // POR FILIAL (Ranking, 15/10/2026): cada filial tem a propria configuracao. As chaves de bi_config
@@ -55,7 +56,7 @@ function filiaisDe(v: unknown): number[] | null {
 // meta_dia, parabens_musica e os comandos (desfile, parabens, meta batida). O grupo sai das filiais
 // pedidas (?filiais=) ou do padrao das TVs. Sem a chave do grupo vale a chave antiga sem sufixo (era a
 // de todas as TVs); os comandos NAO herdam, para um desfile de uma filial nao rodar nas TVs da outra.
-const GRUPOS: Record<string, number[]> = { belem: [1, 2], maranhao: [3] };
+const GRUPOS: Record<string, number[]> = Object.fromEntries(GRUPOS_FILIAL.map((g) => [g.id, [...g.filiais]]));
 function grupoDe(filiais: number[]): string | null {
   for (const [g, fs] of Object.entries(GRUPOS)) if (filiais.length && filiais.every((f) => fs.includes(f))) return g;
   return null;
