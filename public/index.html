@@ -213,6 +213,17 @@
     color: #ffb59e;
   }
   .positivacao .unid { font-size: clamp(0.7rem, 2vh, 1.4rem); font-weight: 700; color: var(--murano-blush); }
+  .positivacao .num .de { font-size: clamp(0.7rem, 2vh, 1.4rem); font-weight: 700; color: var(--murano-muted); }
+  .positivacao .barra { flex-basis: 100%; }
+  .positivacao .barra .meta-bar { height: 0.9vh; }
+  .positivacao .barra .rodape { display: flex; justify-content: space-between; margin-top: 0.6vh; font-size: clamp(0.55rem, 1.4vh, 0.95rem); color: var(--murano-muted); }
+  .positivacao .barra .rodape b { color: var(--murano-orange); font-weight: 900; }
+  .positivacao.com-meta { flex-wrap: wrap; row-gap: 1vh; }
+  /* com meta, "47 de 120" já diz que são clientes: a palavra sai para caber na mesma linha do rótulo */
+  .positivacao.com-meta .unid { display: none; }
+  body.com-mes .positivacao.com-meta { row-gap: 0.6vh; }
+  body.com-mes .positivacao .sub { display: none; }
+  .positivacao.hit { border-color: rgba(221,66,34,0.9); background: linear-gradient(120deg, rgba(221,66,34,0.30), rgba(98,18,68,0.5)); }
   body.com-mes .positivacao { padding: 1.2vh 1.6vw; }
   body.com-mes .positivacao .value { font-size: clamp(1.5rem, min(5.4vh, 3.2vw), 4.4rem); }
 
@@ -526,12 +537,17 @@
     <div class="sub" id="heroSub">Carregando dados…</div>
   </div>
 
-  <div class="positivacao">
+  <div class="positivacao" id="posCard">
     <div>
       <div class="label">Positivação do dia</div>
       <div class="sub">Ticket médio por cliente <span id="stTicketCli">—</span></div>
     </div>
-    <div class="num"><span class="value" id="stClientes">—</span><span class="unid" id="stClientesUnid">clientes</span></div>
+    <div class="num"><span class="value" id="stClientes">—</span><span class="de" id="posDe" hidden></span><span class="unid" id="stClientesUnid">clientes</span></div>
+    <!-- meta de positivação (aba Metas do Ranking); sem meta, só o número -->
+    <div class="barra" id="posBarra" hidden>
+      <div class="meta-bar"><div class="meta-fill" id="posFill"></div></div>
+      <div class="rodape"><span id="posFalta"></span><span><b id="posPct">—</b> da meta</span></div>
+    </div>
   </div>
 
   <div class="stats">
@@ -940,6 +956,21 @@
     setText('stPedidos', String(t.pedidos));
     setText('stClientes', String(t.clientes));
     setText('stClientesUnid', t.clientes == 1 ? 'cliente' : 'clientes');
+    var metaPos = Number(d.metaPositivacao) || 0;
+    var posCard = document.getElementById('posCard');
+    document.getElementById('posBarra').hidden = !(metaPos > 0);
+    document.getElementById('posDe').hidden = !(metaPos > 0);
+    posCard.classList.toggle('com-meta', metaPos > 0);
+    if (metaPos > 0) {
+      var pctPos = (t.clientes / metaPos) * 100;
+      setText('posDe', 'de ' + metaPos);
+      setText('posPct', Math.floor(pctPos) + '%');
+      setText('posFalta', t.clientes >= metaPos ? 'Meta de positivação batida!' : 'Faltam ' + (metaPos - t.clientes) + (metaPos - t.clientes == 1 ? ' cliente' : ' clientes'));
+      document.getElementById('posFill').style.width = Math.max(0, Math.min(100, pctPos)).toFixed(1) + '%';
+      posCard.classList.toggle('hit', pctPos >= 100);
+    } else {
+      posCard.classList.remove('hit');
+    }
     setText('stTicketCli', t.clientes > 0 ? brl.format(t.liquido / t.clientes) : '—');
     setText('stTicketPed', t.pedidos > 0 ? brl.format(t.liquido / t.pedidos) : '—');
 

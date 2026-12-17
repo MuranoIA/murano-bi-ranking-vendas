@@ -61,7 +61,7 @@ function grupoDe(filiais: number[]): string | null {
   for (const [g, fs] of Object.entries(GRUPOS)) if (filiais.length && filiais.every((f) => fs.includes(f))) return g;
   return null;
 }
-const BASES = ["meta_dia", "parabens_musica", "ranking_criterio", "desfile_comando", "parabens_comando", "metabatida_comando", "ranking_ocultos", "desfile_parar", "meta_mes", "meta_mes_vendedores"];
+const BASES = ["meta_dia", "meta_positivacao", "parabens_musica", "ranking_criterio", "desfile_comando", "parabens_comando", "metabatida_comando", "ranking_ocultos", "desfile_parar", "meta_mes", "meta_mes_vendedores"];
 const TODAS_CHAVES = ["ranking_filiais", ...BASES, ...BASES.flatMap((b) => Object.keys(GRUPOS).map((g) => b + ":" + g))];
 function daFilial(m: Map<string, any>, base: string, g: string | null, herda = true): any {
   if (g && m.has(base + ":" + g)) return m.get(base + ":" + g);
@@ -131,6 +131,8 @@ export async function GET(req: Request) {
     }
 
     const meta = Number(daFilial(cfgMap, "meta_dia", grupo) ?? 0) || 0;
+    // META DE POSITIVAÇÃO (17/12/2026): quantos clientes diferentes o time quer positivar no dia (aba Metas)
+    const metaPositivacao = Number(daFilial(cfgMap, "meta_positivacao", grupo) ?? 0) || 0;
     const musica = parseJson(daFilial(cfgMap, "parabens_musica", grupo)); // {url, nome, segundos, cortado} ou null
 
     const { data: diasRows } = await sb.from("bi_ranking_snapshots").select("dia").order("dia", { ascending: false });
@@ -400,7 +402,7 @@ export async function GET(req: Request) {
     const bruto = r2(pedidos.reduce((s, p) => s + Number(p.vlr_atendido ?? 0), 0));
     const clientesTotal = new Set(pedidos.filter((p) => p.codcli != null).map((p) => p.codcli)).size;
     const payload: any = {
-      geradoEm: new Date().toISOString(), dia, aoVivo, meta, mes, musica, diasDisponiveis, filiais, grupo,
+      geradoEm: new Date().toISOString(), dia, aoVivo, meta, metaPositivacao, mes, musica, diasDisponiveis, filiais, grupo,
       criterio: descreverCriterio(crit).texto + "; filiais " + filiais.join(", "),
       criterioInfo: descreverCriterio(crit),
       totais: { bruto, devolucoes: r2(devTotal), liquido: r2(bruto - devTotal), pedidos: new Set(pedidos.map((p) => p.pedido)).size, dev_pedidos: devPedidos, clientes: clientesTotal },

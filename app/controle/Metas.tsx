@@ -21,6 +21,7 @@ export function Metas({ ativa, grupo }: { ativa: boolean; grupo: Grupo }) {
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <div className="grid gap-4">
         <MetaDoDia grupo={grupo} tipo="dia" />
+        <MetaDoDia grupo={grupo} tipo="positivacao" />
         <MetaDoDia grupo={grupo} tipo="mes" />
       </div>
       <MetasIndividuais grupo={grupo} />
@@ -30,12 +31,15 @@ export function Metas({ ativa, grupo }: { ativa: boolean; grupo: Grupo }) {
 
 const TEXTO = {
   dia: { titulo: "Meta do dia", desc: "Aparece no ranking como barra de progresso. Vale para todos os dias até você mudar.", salvo: "Meta do dia", id: "rk-meta", ex: "ex: 50000" },
+  positivacao: { titulo: "Meta de positivação do dia", desc: "Quantos clientes diferentes o time quer positivar no dia. Aparece no quadro Positivação do dia com barra e porcentagem. Vale para todos os dias até você mudar.", salvo: "Meta de positivação", id: "rk-meta-positivacao", ex: "ex: 120" },
   mes: { titulo: "Meta do mês", desc: "Aparece no ranking com o vendido no mês até hoje e a porcentagem atingida. Vale para todos os meses até você mudar.", salvo: "Meta do mês", id: "rk-meta-mes", ex: "ex: 3000000" },
 } as const;
 
-function MetaDoDia({ grupo, tipo }: { grupo: Grupo; tipo: "dia" | "mes" }) {
+function MetaDoDia({ grupo, tipo }: { grupo: Grupo; tipo: "dia" | "mes" | "positivacao" }) {
   const t = TEXTO[tipo];
-  const api = tipo === "mes" ? "/api/meta?tipo=mes" : "/api/meta";
+  const api = tipo === "dia" ? "/api/meta" : "/api/meta?tipo=" + tipo;
+  // a de positivação é em clientes, não em R$
+  const fmt = (n: number) => (tipo === "positivacao" ? n.toLocaleString("pt-BR") + (n === 1 ? " cliente" : " clientes") : brl(n));
   const [atual, setAtual] = useState<number | null>(null);
   const [vendido, setVendido] = useState<{ liquido: number; nomeMes: string } | null>(null);
   const [valor, setValor] = useState("");
@@ -80,7 +84,7 @@ function MetaDoDia({ grupo, tipo }: { grupo: Grupo; tipo: "dia" | "mes" }) {
       if (!r.ok) throw new Error(j?.error ?? `erro ${r.status}`);
       setAtual(j.meta);
       setValor(j.meta ? String(j.meta) : "");
-      setAviso({ ok: true, texto: j.meta ? `${t.salvo}: ${brl(j.meta)}.` : "Sem meta: o quadro some do ranking." });
+      setAviso({ ok: true, texto: j.meta ? `${t.salvo}: ${fmt(j.meta)}.` : tipo === "positivacao" ? "Sem meta: o quadro mostra só o número." : "Sem meta: o quadro some do ranking." });
     } catch (e: any) {
       setAviso({ ok: false, texto: "Não foi possível salvar a meta: " + (e?.message ?? e) });
     } finally {
@@ -95,11 +99,11 @@ function MetaDoDia({ grupo, tipo }: { grupo: Grupo; tipo: "dia" | "mes" }) {
       <p className="mt-3 text-[13px] text-v2-tinta-fraca">
         Atual:{" "}
         <b className="tabular-nums text-v2-tinta">
-          {atual == null ? "carregando…" : atual ? brl(atual) : "sem meta (barra oculta)"}
+          {atual == null ? "carregando…" : atual ? fmt(atual) : "sem meta (barra oculta)"}
         </b>
       </p>
       <label className={ROTULO + " mt-3"} htmlFor={t.id}>
-        Novo valor (R$)
+        {tipo === "positivacao" ? "Novo valor (clientes)" : "Novo valor (R$)"}
       </label>
       <input
         id={t.id}

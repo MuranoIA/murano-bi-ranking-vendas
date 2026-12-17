@@ -4,8 +4,12 @@ export const dynamic = "force-dynamic";
 
 // Meta do dia da filial (bi_config.meta_dia:<grupo>, em R$). Admin ou supervisor da filial.
 // `?tipo=mes`: a meta do mês (bi_config.meta_mes:<grupo>, 03/12/2026), vale até mudar, sem herança.
+// `?tipo=positivacao`: a meta de positivação do dia (bi_config.meta_positivacao:<grupo>, em clientes, 17/12/2026).
 // Sem meta própria vale a antiga, de todas as TVs. Escrita SÓ no murano-conversas (bi_config).
-const base = (req: Request) => (new URL(req.url).searchParams.get("tipo") === "mes" ? "meta_mes" : "meta_dia");
+const base = (req: Request) => {
+  const tipo = new URL(req.url).searchParams.get("tipo");
+  return tipo === "mes" ? "meta_mes" : tipo === "positivacao" ? "meta_positivacao" : "meta_dia";
+};
 
 export async function GET(req: Request) {
   const q = quemConfigura(req);
