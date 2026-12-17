@@ -190,6 +190,32 @@
     white-space: nowrap;
   }
 
+  /* POSITIVAÇÃO DO DIA (17/12/2026, pedido do dono): quantos clientes diferentes o time positivou hoje,
+     num quadro grande logo abaixo de Vendas do dia. Mesma conta do quadrinho que existia (totais.clientes). */
+  .positivacao {
+    display: flex; align-items: center; justify-content: space-between; gap: 1.2vw;
+    background: var(--card);
+    border: 1px solid rgba(221,66,34,0.45);
+    border-radius: 18px;
+    padding: 1.8vh 1.6vw;
+  }
+  .positivacao .label {
+    font-size: clamp(0.65rem, 1.6vh, 1.1rem);
+    font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+    color: rgba(228,212,211,0.8);
+    margin-bottom: 0.6vh;
+  }
+  .positivacao .sub { font-size: clamp(0.6rem, 1.5vh, 1rem); color: var(--murano-muted); white-space: nowrap; }
+  .positivacao .num { display: flex; align-items: baseline; gap: 0.5vw; white-space: nowrap; }
+  .positivacao .value {
+    font-size: clamp(1.8rem, min(7vh, 3.8vw), 5.5rem);
+    font-weight: 900; letter-spacing: -0.02em; line-height: 1;
+    color: #ffb59e;
+  }
+  .positivacao .unid { font-size: clamp(0.7rem, 2vh, 1.4rem); font-weight: 700; color: var(--murano-blush); }
+  body.com-mes .positivacao { padding: 1.2vh 1.6vw; }
+  body.com-mes .positivacao .value { font-size: clamp(1.5rem, min(5.4vh, 3.2vw), 4.4rem); }
+
   .left footer {
     margin-top: auto;
     display: flex; flex-direction: column; gap: 0.6vh;
@@ -273,7 +299,7 @@
     flex: 1 1 auto; min-width: 0;
     display: grid;
     grid-template-columns: 1fr auto;
-    grid-template-areas: "name valor" "bar bar";
+    grid-template-areas: "name valor" "bar cli";
     align-items: center;
     column-gap: 1vw; row-gap: 0.9vh;
     padding: 1.1vh 1.2vw;
@@ -299,6 +325,12 @@
     text-align: right; white-space: nowrap;
   }
   .top1 .valor { color: #ffb59e; }
+  /* positivação de cada um (17/12/2026): clientes diferentes que a pessoa (ou a dupla, somada) positivou hoje */
+  .cli {
+    grid-area: cli; text-align: right; white-space: nowrap; line-height: 1;
+    font-size: clamp(0.6rem, 1.6vh, 1.1rem); color: var(--murano-muted); font-weight: 600;
+  }
+  .cli b { color: var(--murano-blush); font-weight: 800; font-size: 1.15em; }
   .bar { grid-area: bar; height: 0.8vh; border-radius: 100px; background: rgba(154,128,152,0.18); overflow: hidden; }
   .bar-fill { height: 100%; border-radius: 100px; background: linear-gradient(90deg, var(--murano-orange), var(--murano-wine)); width: 0; transition: width 0.9s cubic-bezier(.22,.9,.35,1); }
   /* DUPLAS JUNTAS (demanda #13, 04/12/2026): a linha da dupla tem as duas fotos coladas (recorte em pé,
@@ -307,7 +339,7 @@
   .fotos-dupla .avatar { aspect-ratio: 3 / 4; }
   .fotos-dupla .avatar + .avatar { border-left: 1px solid rgba(255,255,255,0.14); }
   .fotos-dupla .avatar .ini { font-size: clamp(0.9rem, 2.9vh, 2.1rem); }
-  .row.dupla .rowbody { grid-template-areas: "name name" "det valor" "bar bar"; row-gap: 0.4vh; }
+  .row.dupla .rowbody { grid-template-areas: "name name" "det valor" "bar cli"; row-gap: 0.4vh; }
   /* a parte de cada um, em cima da foto dele */
   .fotos-dupla .parte {
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
@@ -494,10 +526,16 @@
     <div class="sub" id="heroSub">Carregando dados…</div>
   </div>
 
+  <div class="positivacao">
+    <div>
+      <div class="label">Positivação do dia</div>
+      <div class="sub">Ticket médio por cliente <span id="stTicketCli">—</span></div>
+    </div>
+    <div class="num"><span class="value" id="stClientes">—</span><span class="unid" id="stClientesUnid">clientes</span></div>
+  </div>
+
   <div class="stats">
     <div class="stat"><div class="label">Pedidos</div><div class="value" id="stPedidos">—</div></div>
-    <div class="stat"><div class="label">Clientes positivados</div><div class="value" id="stClientes">—</div></div>
-    <div class="stat"><div class="label">Ticket médio / cliente</div><div class="value" id="stTicketCli">—</div></div>
     <div class="stat"><div class="label">Ticket médio / pedido</div><div class="value" id="stTicketPed">—</div></div>
   </div>
 
@@ -901,6 +939,7 @@
       + ' (' + t.dev_pedidos + (t.dev_pedidos == 1 ? ' pedido' : ' pedidos') + ')');
     setText('stPedidos', String(t.pedidos));
     setText('stClientes', String(t.clientes));
+    setText('stClientesUnid', t.clientes == 1 ? 'cliente' : 'clientes');
     setText('stTicketCli', t.clientes > 0 ? brl.format(t.liquido / t.clientes) : '—');
     setText('stTicketPed', t.pedidos > 0 ? brl.format(t.liquido / t.pedidos) : '—');
 
@@ -961,6 +1000,7 @@
         + '<div class="valor">' + brl.format(v.liquido) + '</div>'
         + (dupla ? '<div class="det"><span class="tag' + (time ? ' time' : '') + '">' + (time ? 'time' : 'dupla') + '</span>' + resumo + partes + '</div>' : '')
         + '<div class="bar"><div class="bar-fill" data-w="' + barW.toFixed(1) + '"></div></div>'
+        + '<div class="cli"><b>' + (Number(v.clientes) || 0) + '</b> ' + ((Number(v.clientes) || 0) == 1 ? 'cliente' : 'clientes') + '</div>'
         + '</div>'
         + '</li>';
     });
